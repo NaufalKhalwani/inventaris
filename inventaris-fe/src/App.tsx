@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { api } from "./api";
+import { api, authStorage, UnauthorizedError } from "./api";
 import type { Category, Product, ProductInput } from "./types";
 import "./App.css";
 
@@ -25,6 +25,17 @@ function toMessage(e: unknown) {
 }
 
 function App() {
+  const [token, setToken] = useState<string | null>(() =>
+    authStorage.getToken(),
+  );
+  const [userEmail, setUserEmail] = useState<string | null>(() =>
+    authStorage.getEmail(),
+  );
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
+
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState("");
@@ -34,6 +45,47 @@ function App() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [newCategory, setNewCategory] = useState("");
   const [error, setError] = useState("");
+
+  const handleLogout = useCallback(() => {
+    authStorage.clear();
+    setToken(null);
+    setUserEmail(null);
+    setCategories([]);
+    setProducts([]);
+    setError("");
+  }, []);
+
+  const handleError = useCallback(
+    (err: unknown) => {
+      if (err instanceof UnauthorizedError) {
+        handleLogout();
+        setError("Sesi berakhir, silakan masuk kembali.");
+        return;
+      }
+      setError(toMessage(err));
+    },
+    [handleLogout],
+  );
+
+  async function handleAuthSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setAuthLoading(true);
+    try {
+      const res =
+        authMode === "login"
+          ? await api.login(email.trim(), password)
+          : await api.register(email.trim(), password);
+      authStorage.save(res);
+      setToken(res.accessToken);
+      setUserEmail(res.user.email);
+      setPassword("");
+    } catch (err) {
+      setError(toMessage(err));
+    } finally {
+      setAuthLoading(false);
+    }
+  }
 
   async function loadCategories() {
     setCategories(await api.getCategories());
@@ -50,18 +102,17 @@ function App() {
   }
 
   useEffect(() => {
-    api
-      .getCategories()
-      .then(setCategories)
-      .catch((e) => setError(toMessage(e)));
-  }, []);
+    if (!token) return;
+    api.getCategories().then(setCategories).catch(handleError);
+  }, [token, handleError]);
 
   useEffect(() => {
+    if (!token) return;
     api
       .getProducts({ search, categoryId: filterCategory, lowStock: lowOnly })
       .then(setProducts)
-      .catch((e) => setError(toMessage(e)));
-  }, [search, filterCategory, lowOnly]);
+      .catch(handleError);
+  }, [token, search, filterCategory, lowOnly, handleError]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -73,7 +124,7 @@ function App() {
       setEditingId(null);
       await Promise.all([loadProducts(), loadCategories()]);
     } catch (err) {
-      setError(toMessage(err));
+      handleError(err);
     }
   }
 
@@ -103,7 +154,7 @@ function App() {
       await api.deleteProduct(p.id);
       await Promise.all([loadProducts(), loadCategories()]);
     } catch (err) {
-      setError(toMessage(err));
+      handleError(err);
     }
   }
 
@@ -116,7 +167,7 @@ function App() {
       setNewCategory("");
       await loadCategories();
     } catch (err) {
-      setError(toMessage(err));
+      handleError(err);
     }
   }
 
@@ -128,13 +179,84 @@ function App() {
       if (filterCategory === c.id) setFilterCategory("");
       await loadCategories();
     } catch (err) {
-      setError(toMessage(err));
+      handleError(err);
     }
+  }
+
+  if (!token) {
+    return (
+      <div className="container">
+        <section className="card auth-card">
+          <h1>Inventaris Toko</h1>
+          <h2>{authMode === "login" ? "Masuk" : "Daftar Akun"}</h2>
+
+          {error && (
+            <div className="error">
+              {error}
+              <button onClick={() => setError("")}>×</button>
+            </div>
+          )}
+
+          <form className="auth-form" onSubmit={handleAuthSubmit}>
+            <label>
+              Email
+              <input
+                type="email"
+                required
+                placeholder="nama@contoh.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+            <label>
+              Password
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="Minimal 6 karakter"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            <button type="submit" disabled={authLoading}>
+              {authLoading
+                ? "Memproses..."
+                : authMode === "login"
+                  ? "Masuk"
+                  : "Daftar"}
+            </button>
+          </form>
+
+          <p>
+            {authMode === "login" ? "Belum punya akun? " : "Sudah punya akun? "}
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setAuthMode(authMode === "login" ? "register" : "login");
+                setError("");
+              }}
+            >
+              {authMode === "login" ? "Daftar" : "Masuk"}
+            </button>
+          </p>
+        </section>
+      </div>
+    );
   }
 
   return (
     <div className="container">
-      <h1>Inventaris Toko</h1>
+      <div className="header">
+        <h1>Inventaris Toko</h1>
+        <div className="row">
+          <span>{userEmail}</span>
+          <button type="button" className="secondary" onClick={handleLogout}>
+            Keluar
+          </button>
+        </div>
+      </div>
 
       {error && (
         <div className="error">

@@ -1,11 +1,33 @@
-import type { Category, Product, ProductInput } from "./types";
+import type { AuthResponse, Category, Product, ProductInput } from "./types";
 
 const BASE_URL = "http://localhost:3001";
+const TOKEN_KEY = "inventaris_token";
+const EMAIL_KEY = "inventaris_email";
+
+export const authStorage = {
+  getToken: () => localStorage.getItem(TOKEN_KEY),
+  getEmail: () => localStorage.getItem(EMAIL_KEY),
+  save: (res: AuthResponse) => {
+    localStorage.setItem(TOKEN_KEY, res.accessToken);
+    localStorage.setItem(EMAIL_KEY, res.user.email);
+  },
+  clear: () => {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(EMAIL_KEY);
+  },
+};
+
+export class UnauthorizedError extends Error {}
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (options?.body) headers["Content-Type"] = "application/json";
+  const token = authStorage.getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
-    headers: options?.body ? { "Content-Type": "application/json" } : undefined,
+    headers,
   });
 
   if (!res.ok) {
@@ -16,6 +38,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       message = Array.isArray(m) ? m.join(", ") : String(m);
     } catch {
       // respons error bukan JSON, pakai pesan bawaan
+    }
+    if (res.status === 401 && !path.startsWith("/auth/")) {
+      throw new UnauthorizedError(message);
     }
     throw new Error(message);
   }
@@ -31,6 +56,17 @@ interface ProductFilter {
 }
 
 export const api = {
+  register: (email: string, password: string) =>
+    request<AuthResponse>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  login: (email: string, password: string) =>
+    request<AuthResponse>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+
   getCategories: () => request<Category[]>("/categories"),
   createCategory: (name: string) =>
     request<Category>("/categories", {
