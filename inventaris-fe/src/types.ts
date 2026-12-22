@@ -35,3 +35,12 @@ export interface ProductInput {
   minStock: number;
   categoryId: string;
 }
+
+export interface AiResponse {
+  answer: string;
+  model: string;
+  summary: {
+    totalProducts: number;
+    lowStockCount: number;
+  };
+}

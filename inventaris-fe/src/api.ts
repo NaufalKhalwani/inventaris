@@ -1,4 +1,10 @@
-import type { AuthResponse, Category, Product, ProductInput } from "./types";
+import type {
+  AiResponse,
+  AuthResponse,
+  Category,
+  Product,
+  ProductInput,
+} from "./types";
 
 const BASE_URL = "http://localhost:3001";
 const TOKEN_KEY = "inventaris_token";
@@ -41,6 +47,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     }
     if (res.status === 401 && !path.startsWith("/auth/")) {
       throw new UnauthorizedError(message);
+    }
+    if (res.status === 429) {
+      message = "Terlalu banyak permintaan, coba lagi sebentar lagi";
     }
     throw new Error(message);
   }
@@ -96,4 +105,10 @@ export const api = {
     }),
   deleteProduct: (id: string) =>
     request<void>(`/products/${id}`, { method: "DELETE" }),
+
+  askAi: (prompt: string) =>
+    request<AiResponse>("/ai/ask", {
+      method: "POST",
+      body: JSON.stringify({ prompt }),
+    }),
 };

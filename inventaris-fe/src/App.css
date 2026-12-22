@@ -152,6 +152,39 @@ td {
   color: inherit;
   border: none;
 }
+.ai-prompts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.ai-answer {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid #8884;
+  line-height: 1.55;
+}
+.ai-paragraph {
+  margin: 0 0 8px;
+}
+.ai-paragraph:last-child {
+  margin-bottom: 0;
+}
+.ai-list {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+}
+.ai-list:last-child {
+  margin-bottom: 0;
+}
+.ai-list li {
+  margin-bottom: 4px;
+}
+.ai-subitem {
+  margin-left: 18px;
+  list-style-type: circle;
+}
 @media (max-width: 640px) {
   .grid {
     grid-template-columns: 1fr;

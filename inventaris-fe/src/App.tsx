@@ -24,6 +24,61 @@ function toMessage(e: unknown) {
   return e instanceof Error ? e.message : "Terjadi kesalahan";
 }
 
+function renderInlineBold(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) =>
+    part.startsWith("**") && part.endsWith("**") ? (
+      <strong key={idx}>{part.slice(2, -2)}</strong>
+    ) : (
+      part
+    ),
+  );
+}
+
+function FormattedAiText({ text }: { text: string }) {
+  const lines = text.split("\n");
+  const blocks: React.ReactNode[] = [];
+  let listItems: { indent: boolean; content: string }[] = [];
+
+  const flushList = (keyPrefix: string) => {
+    if (listItems.length === 0) return;
+    blocks.push(
+      <ul key={`${keyPrefix}-list`} className="ai-list">
+        {listItems.map((item, i) => (
+          <li key={i} className={item.indent ? "ai-subitem" : undefined}>
+            {renderInlineBold(item.content)}
+          </li>
+        ))}
+      </ul>,
+    );
+    listItems = [];
+  };
+
+  lines.forEach((rawLine, idx) => {
+    const match = rawLine.match(/^(\s*)[*-]\s+(.+)$/);
+    if (match) {
+      listItems.push({
+        indent: match[1].length >= 2,
+        content: match[2],
+      });
+      return;
+    }
+
+    flushList(`b-${idx}`);
+    const trimmed = rawLine.trim();
+    if (trimmed) {
+      blocks.push(
+        <p key={`p-${idx}`} className="ai-paragraph">
+          {renderInlineBold(trimmed)}
+        </p>,
+      );
+    }
+  });
+
+  flushList("end");
+  return <>{blocks}</>;
+}
+
 function App() {
   const [token, setToken] = useState<string | null>(() =>
     authStorage.getToken(),
@@ -44,6 +99,9 @@ function App() {
   const [form, setForm] = useState<ProductInput>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [newCategory, setNewCategory] = useState("");
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiAnswer, setAiAnswer] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
   const [error, setError] = useState("");
 
   const handleLogout = useCallback(() => {
@@ -52,6 +110,8 @@ function App() {
     setUserEmail(null);
     setCategories([]);
     setProducts([]);
+    setAiPrompt("");
+    setAiAnswer("");
     setError("");
   }, []);
 
@@ -181,6 +241,27 @@ function App() {
     } catch (err) {
       handleError(err);
     }
+  }
+
+  async function submitAiPrompt(promptText: string) {
+    const trimmed = promptText.trim();
+    if (!trimmed) return;
+    setError("");
+    setAiLoading(true);
+    try {
+      const res = await api.askAi(trimmed);
+      setAiPrompt(trimmed);
+      setAiAnswer(res.answer);
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
+  function handleAiSubmit(e: FormEvent) {
+    e.preventDefault();
+    void submitAiPrompt(aiPrompt);
   }
 
   if (!token) {
@@ -455,6 +536,63 @@ function App() {
             )}
           </tbody>
         </table>
+      </section>
+
+      <section className="card">
+        <h2>Asisten AI Inventaris</h2>
+        <div className="ai-prompts">
+          <button
+            type="button"
+            className="secondary"
+            disabled={aiLoading}
+            onClick={() =>
+              void submitAiPrompt("Produk apa saja yang stoknya menipis?")
+            }
+          >
+            Cek stok menipis
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={aiLoading}
+            onClick={() =>
+              void submitAiPrompt(
+                "Buat ringkasan stok dan nilai inventaris saat ini.",
+              )
+            }
+          >
+            Ringkasan inventaris
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={aiLoading}
+            onClick={() =>
+              void submitAiPrompt(
+                "Berikan rekomendasi prioritas restock berdasarkan data stok.",
+              )
+            }
+          >
+            Rekomendasi restock
+          </button>
+        </div>
+
+        <form className="row filters" onSubmit={handleAiSubmit}>
+          <input
+            placeholder="Tanya AI tentang stok, kategori, atau saran restock..."
+            value={aiPrompt}
+            onChange={(e) => setAiPrompt(e.target.value)}
+          />
+          <button type="submit" disabled={aiLoading}>
+            {aiLoading ? "Memproses..." : "Tanya AI"}
+          </button>
+        </form>
+
+        {aiAnswer && (
+          <div className="ai-answer">
+            <FormattedAiText text={aiAnswer} />
+          </div>
+        )}
       </section>
     </div>
   );
