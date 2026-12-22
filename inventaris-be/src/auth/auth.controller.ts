@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { Throttle } from '../common/guards/rate-limit.guard.js';
 import { AuthService } from './auth.service.js';
 import { AuthDto } from './dto/auth.dto.js';
 
