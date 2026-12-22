@@ -1,14 +1,20 @@
-import { ValidationPipe } from '@nestjs/common';
+import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 
-async function bootstrap() {
+export async function createApp(): Promise<INestApplication> {
   const app = await NestFactory.create(AppModule);
 
+  const allowedOrigins = process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+    : ['http://localhost:5173', 'http://localhost:5174'];
+
   app.use(helmet());
-  app.enableCors({ origin: ['http://localhost:5173', 'http://localhost:5174'] });
+  app.enableCors({ origin: allowedOrigins });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -18,6 +24,14 @@ async function bootstrap() {
   );
   app.useGlobalFilters(new HttpExceptionFilter());
 
-  await app.listen(3001);
+  return app;
 }
-void bootstrap();
+
+async function bootstrap() {
+  const app = await createApp();
+  await app.listen(process.env.PORT ?? 3001);
+}
+
+if (!process.env.VERCEL) {
+  void bootstrap();
+}
